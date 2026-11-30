@@ -1,4 +1,51 @@
-package com.example.gpsmapcamera
+import os
+import zipfile
+import shutil
+from PIL import Image, ImageDraw
+
+project_dir = "/tmp/GPS-Map-Camera-v19"
+if os.path.exists(project_dir):
+    shutil.rmtree(project_dir)
+os.makedirs(project_dir, exist_ok=True)
+
+logo_src = Image.new("RGBA", (512, 512), (36, 132, 245, 255))
+d = ImageDraw.Draw(logo_src)
+d.rounded_rectangle([96, 176, 416, 376], radius=36, fill=(255, 255, 255, 255))
+d.rounded_rectangle([186, 136, 326, 186], radius=16, fill=(255, 255, 255, 255))
+d.ellipse([186, 206, 326, 346], fill=(36, 132, 245, 255))
+d.ellipse([212, 232, 300, 320], fill=(20, 80, 160, 255))
+d.ellipse([320, 110, 420, 210], fill=(234, 67, 53, 255))
+d.polygon([(370, 245), (330, 185), (410, 185)], fill=(234, 67, 53, 255))
+d.ellipse([352, 142, 388, 178], fill=(255, 255, 255, 255))
+
+mipmap_sizes = {
+    "mipmap-mdpi": 48,
+    "mipmap-hdpi": 72,
+    "mipmap-xhdpi": 96,
+    "mipmap-xxhdpi": 144,
+    "mipmap-xxxhdpi": 192,
+}
+
+for folder, size in mipmap_sizes.items():
+    out_dir = os.path.join(project_dir, "app", "src", "main", "res", folder)
+    os.makedirs(out_dir, exist_ok=True)
+    resized_sq = logo_src.resize((size, size), Image.Resampling.LANCZOS)
+    resized_sq.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+
+    mask = Image.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+    resized_round = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    resized_round.paste(resized_sq, (0, 0), mask)
+    resized_round.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+drawable_dir = os.path.join(project_dir, "app", "src", "main", "res", "drawable")
+os.makedirs(drawable_dir, exist_ok=True)
+logo_src.resize((432, 432), Image.Resampling.LANCZOS).save(
+    os.path.join(drawable_dir, "ic_launcher_foreground.png"), "PNG"
+)
+
+main_kt = """package com.example.gpsmapcamera
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -874,9 +921,7 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(btnAutoGps)
 
         val tvCurrentInfo = TextView(this).apply {
-            text = "Current: $cityHeader
-$fullAddress
-Lat: $latText, Long: $lngText"
+            text = "Current: $cityHeader\\n$fullAddress\\nLat: $latText, Long: $lngText"
             textSize = 12f
             setTextColor(Color.LTGRAY)
             setPadding(0, 12, 0, 12)
@@ -1186,3 +1231,466 @@ Lat: $latText, Long: $lngText"
         }
     }
 }
+"""
+
+files = {
+    "app/src/main/java/com/example/gpsmapcamera/MainActivity.kt": main_kt,
+    "app/build.gradle.kts": """plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.example.gpsmapcamera"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.example.gpsmapcamera"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        viewBinding = true
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    val cameraxVersion = "1.3.4"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+}
+""",
+    "app/src/main/res/layout/activity_main.xml": """<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <androidx.camera.view.PreviewView
+        android:id="@+id/previewView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/topControlBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginTop="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:id="@+id/btnFlashToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_gps_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                android:id="@+id/tvFlashStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Flash: Auto"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/btnSettings"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_gps_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Settings"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/gpsStatusBanner"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_gps_active"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        app:layout_constraintTop_toBottomOf="@id/topControlBar"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tvGpsStateBadge"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Mobile Location: ON"
+            android:textColor="#FFFFFF"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnTurnOnLocation"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_gps_card"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp"
+            android:text="Turn ON Location"
+            android:textColor="#FFE082"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/gpsStampContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginBottom="16dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        app:layout_constraintBottom_toTopOf="@id/btnCapture"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <FrameLayout
+            android:id="@+id/mapThumbnailContainer"
+            android:layout_width="96dp"
+            android:layout_height="112dp"
+            android:background="@drawable/bg_map_box"
+            android:clipToOutline="true">
+
+            <ImageView
+                android:id="@+id/ivMiniMap"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:contentDescription="Map preview" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|start"
+                android:layout_marginStart="5dp"
+                android:layout_marginBottom="3dp"
+                android:shadowColor="#000000"
+                android:shadowDx="1"
+                android:shadowDy="1"
+                android:shadowRadius="4"
+                android:text="Google"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/infoCard"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_gps_card"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="9dp">
+
+            <TextView
+                android:id="@+id/tvCityHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Fetching Location..."
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/tvFullAddress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Waiting for GPS signal..."
+                android:textColor="#F0F0F0"
+                android:textSize="11.5sp"
+                android:maxLines="2"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/tvLatLng"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Lat -- Long --"
+                android:textColor="#F0F0F0"
+                android:textSize="11.5sp" />
+
+            <TextView
+                android:id="@+id/tvDateTime"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="--"
+                android:textColor="#F0F0F0"
+                android:textSize="11.5sp" />
+
+            <TextView
+                android:id="@+id/tvNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Note : Captured by GPS Map Camera"
+                android:textColor="#E5E5E5"
+                android:textSize="11.5sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnCapture"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginBottom="22dp"
+        android:backgroundTint="#FFFFFF"
+        android:text="Capture"
+        android:textColor="#000000"
+        android:textSize="12sp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>
+""",
+    "app/src/main/AndroidManifest.xml": """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.camera.any" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="GPS Map Camera"
+        android:theme="@style/Theme.Material3.Dark.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+""",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+""",
+    "app/src/main/res/values/colors.xml": """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#2484F5</color>
+</resources>
+""",
+    "app/src/main/res/drawable/bg_gps_card.xml": """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#88000000" />
+    <corners android:radius="10dp" />
+</shape>
+""",
+    "app/src/main/res/drawable/bg_gps_warning.xml": """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#CC8B1A1A" />
+    <corners android:radius="8dp" />
+    <stroke android:width="1dp" android:color="#FFFF7777" />
+</shape>
+""",
+    "app/src/main/res/drawable/bg_gps_active.xml": """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#99144A24" />
+    <corners android:radius="8dp" />
+    <stroke android:width="1dp" android:color="#6677FF99" />
+</shape>
+""",
+    "app/src/main/res/drawable/bg_map_box.xml": """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#2E3B32" />
+    <corners android:radius="8dp" />
+    <stroke android:width="1dp" android:color="#66FFFFFF" />
+</shape>
+""",
+    "app/src/main/res/drawable/bg_circle_btn.xml": """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#99000000" />
+    <stroke android:width="1dp" android:color="#55FFFFFF" />
+</shape>
+""",
+    "build.gradle.kts": """plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+""",
+    "settings.gradle.kts": """pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "GPSMapCamera"
+include(":app")
+""",
+    "gradle.properties": """org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+""",
+    ".github/workflows/build-apk.yml": """name: Build Debug APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Ensure Gradle wrapper and make executable
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+          fi
+          chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GPSMapCamera-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+""",
+    "README.md": """# GPS Map Camera
+
+Android GPS camera application with live location, offline map caching, flash controls, location status banner, and GitHub Actions APK build workflow.
+"""
+}
+
+for rel_path, content in files.items():
+    full_path = os.path.join(project_dir, rel_path)
+    os.makedirs(os.path.dirname(full_path), exist_ok=True)
+    with open(full_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+
+# Syntax & structural check on MainActivity.kt
+kt_text = open(os.path.join(project_dir, "app/src/main/java/com/example/gpsmapcamera/MainActivity.kt"), encoding="utf-8").read()
+assert kt_text.count("{") == kt_text.count("}"), f"Brace mismatch: {kt_text.count('{')} vs {kt_text.count('}')}"
+assert kt_text.count("(") == kt_text.count(")"), f"Paren mismatch: {kt_text.count('(')} vs {kt_text.count(')')}"
+
+zip_path = "GPS-Map-Camera-project-v19.zip"
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    for root, _, filenames in os.walk(project_dir):
+        for fn in sorted(filenames):
+            abs_p = os.path.join(root, fn)
+            arc_p = os.path.relpath(abs_p, project_dir).replace("\\", "/")
+            zf.write(abs_p, arc_p)
+
+with zipfile.ZipFile(zip_path, "r") as zf:
+    assert zf.testzip() is None
+    print("OK - ZIP files:", len(zf.namelist()), "Size:", os.path.getsize(zip_path))
